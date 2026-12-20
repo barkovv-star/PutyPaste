@@ -1,0 +1,138 @@
+# PutyPaste — Ctrl+V (вставка из буфера) для PUTY Tube Marking Soft V2.0.3 (PT-1010)
+
+**Репозиторий (открытый, можно скачивать и пользоваться):** https://github.com/barkovv-star/PutyPaste
+Лицензия: [MIT](LICENSE).
+
+> ⚠️ Неофициальное расширение. Не связано с производителем PUTY; используйте на свой риск.
+> Проверено только на **PUTY Tube Marking Soft V2.0.3**.
+
+Расширение добавляет в главное окно **PUTY Tube Marking Soft V2.0.3** вставку из буфера обмена по **Ctrl+V**:
+строки буфера становятся **абзацами** (каждая маркировка — на своей строке), текст идёт в **«Линию 1»**;
+колонки через TAB — в «Линии 1..4». Результат — как у «Импорт → Excel», но без Excel и без файла.
+
+**Оригинальные файлы PUTY не изменяются.** В папку программы добавляются только два новых файла:
+`PutyPaste.dll` и `TubeMarking.exe.config` (удаление — `uninstall.cmd`).
+
+> 📖 **Установка на второй компьютер (другой ПК) — [`INSTALL.md`](INSTALL.md)**
+
+---
+
+## Быстрый старт
+
+```
+install.cmd                 установить (найдёт папку TubeMarking сама)
+check.cmd                   проверить установку
+uninstall.cmd               удалить расширение
+build.cmd                   пересобрать bin\PutyPaste.dll (нужен .NET Framework 4.x)
+```
+
+Если TubeMarking установлен нестандартно: `install.cmd "C:\путь\к\TubeMarking"`.
+
+Использование: **EPLAN → копировать столбец → открыть TubeMarking → Ctrl+V**.
+
+---
+
+## Как это работает
+
+1. `TubeMarking.exe.config` (новый файл, в папке TubeMarking) подключает наш `AppDomainManager`
+   (`<appDomainManagerAssembly>` / `<appDomainManagerType>` — штатный механизм .NET; сборки PUTY не правятся).
+2. Фоновый поток ждёт окно (Win32 `EnumWindows` по PID; `Application.Current` из чужого потока недоступен —
+   WPF кидает `InvalidOperationException`) и через `HwndSource.FromHwnd(...).Dispatcher` ставит обработчик в UI-поток:
+   `MainWindow.AddHandler(UIElement.PreviewKeyDownEvent, …, handledEventsToo: true)`.
+3. При **Ctrl+V** (если фокус не в `TextBox` — не редактируется ячейка/поле):
+   * `Clipboard.GetText()` → `TsvParser` (TSV как в Excel: `\t`, кавычки, `""`, переводы строк в кавычках,
+     хвостовые пустые строки отбрасываются);
+   * `DataTable` **точно как у диалога «Импорт Excel»**: колонки `IsSelected` (bool = true), `ID` (int), далее `A`, `B`, `C`, `D`;
+   * вызывается **тот же код**, что в `MainWindow.ImportExcelMenuItem_Click`:
+     `n = min(колонок, EditingDocument.MaxRowCount)`, при необходимости `MainWindow.AddColumn`,
+     флаг `MainWindow.IsNendUpdated`, **`AppViewModel.Instance.ImportDataTable(dt, n)`**, затем `MainWindow.AutoBuildImages()`
+     (приватные методы — через reflection);
+   * настройки документа (материал, отрезка, шрифт, насыщенность…) **наследуются от текущего документа** — как при импорте Excel;
+   * если документа нет — вызывается `CreateNewDocument()`.
+4. Всю «логику TubeMarking» (очистка переводов строк, авто-подбор размера шрифта, лимиты 5000/4, обновление UI)
+   делает само приложение.
+
+---
+
+## Использование
+
+1. В EPLAN (или любом другом месте) скопировать столбец маркировок (Ctrl+C).
+2. Открыть TubeMarking (если показан диалог «Новый документ» — выбрать серию, ОК; PT-1010 — это P800).
+3. **Ctrl+V** — маркировки в таблице: каждый абзац — своя строка, текст в колонке «Линия 1».
+
+Нюансы:
+* фокус в редактируемой ячейке (F2 / двойной клик) → Ctrl+V вставляет текст в ячейку, как обычно;
+* повторный Ctrl+V при несохранённых изменениях → штатный вопрос программы «File revised, save?» (как при импорте);
+* в модальных диалогах Ctrl+V не перехватывается — только в главном окне;
+* вставка **заменяет** содержимое документа (как импорт Excel), вставки в середину таблицы нет.
+
+---
+
+## Диагностика
+
+Переменная окружения `PUTYPASTE_DUMP=1` перед запуском TubeMarking включает отладочный вывод в
+`%LOCALAPPDATA%\PutyPaste\`: `diag.log` (события) и `last_paste.txt` (состояние документа после вставки).
+Без этой переменной расширение ничего не пишет на диск и не обращается к сети.
+
+---
+
+## Проверено на TubeMarking Soft V2.0.3
+
+| Тест | Результат |
+|---|---|
+| Столбец из 3 марок (кириллица) | 3 абзаца, текст в «Линии 1», авто-шрифт 5 (Tube4, 1 линия), `CurrentMaxRowCount=1` |
+| TSV 3×2 | 3 абзаца × 2 линии, `CurrentMaxRowCount=2`, шрифт 2 |
+| Ячейка `"multi\nline"`, `"say ""hi"""` | `multiline`, `say "hi"` (перевод строки удалён, `""` → `"`) |
+| UI Automation | в таблице реально 3 строки, видны «Line 1», «Line 2» |
+| MD5 40 исходных файлов `TubeMarking_v2.0` до/после | без изменений |
+
+Требуется **именно V2.0.3** (на старой 1.4.1 другие сборки — не подходит).
+
+---
+
+## Состав репозитория
+
+```
+README.md                 это описание
+INSTALL.md                гид по установке (в т.ч. на второй компьютер)
+LICENSE                   лицензия MIT
+TubeMarking.exe.config    шаблон конфига .NET (копируется в папку TubeMarking)
+bin\PutyPaste.dll         готовое расширение (проверенная сборка)
+sources\
+  DomainManager.cs        AppDomainManager + обработчик Ctrl+V
+  PasteService.cs         буфер → DataTable → AppViewModel.ImportDataTable
+  TsvParser.cs            разбор TSV из буфера
+  Diag.cs                 диагностика (PUTYPASTE_DUMP=1)
+  AssemblyInfo.cs
+build.cmd                 сборка DLL через csc.exe (.NET Framework 4.x)
+install.cmd / uninstall.cmd / check.cmd
+find-tubemarking.ps1      поиск папки TubeMarking (реестр / рядом)
+.gitignore
+```
+
+Файлов и бинарников PUTY в репозитории нет — только наш код и документация по установке.
+
+---
+
+## Лицензия и отказ от ответственности
+
+Код и скрипты — под лицензией **MIT** (см. [LICENSE](LICENSE)): можно свободно использовать, копировать,
+изменять и распространять. ПО даётся «как есть», без гарантий; автор не отвечает за возможные потери данных
+или проблемы с оборудованием. Расширение неофициальное, не связано с PUTY и не изменяет оригинальные
+файлы программы. Перед использованием на ответственном участке сделайте резервную копию документов.
+
+---
+
+## English summary
+
+**PutyPaste** adds real **Ctrl+V (clipboard paste)** to the main window of **PUTY Tube Marking Soft V2.0.3**
+(PT-1010). A copied column of markings (e.g. from EPLAN) becomes paragraphs — one marking per row, text in
+"Line 1" (tab-separated columns go to Lines 1..4). It behaves exactly like the built-in "Import → Excel",
+but without Excel files.
+
+Install (Windows, .NET Framework 4.x; tested on V2.0.3 only): run `install.cmd` (it locates the TubeMarking
+folder automatically, or use `install.cmd "C:\path\to\TubeMarking"`), then `check.cmd`, restart TubeMarking.
+Only two new files are added to the TubeMarking folder (`PutyPaste.dll`, `TubeMarking.exe.config`);
+original PUTY files are not modified. Remove with `uninstall.cmd`.
+
+Unofficial extension, not affiliated with PUTY. MIT license, provided "as is", no warranty.
