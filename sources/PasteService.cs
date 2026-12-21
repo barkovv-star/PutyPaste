@@ -25,6 +25,13 @@ namespace PutyPaste
 
             List<string[]> rows = TsvParser.Parse(text);
             Diag.Log("Paste: rows=" + rows.Count + " cols=" + TsvParser.MaxColumns(rows));
+
+            // EPLAN копирует столбец вместе с заголовком «Обозначение соединения» —
+            // эта первая ячейка паразитная, в TubeMarking она не нужна.
+            if (TsvParser.RemoveEplanHeader(rows))
+            {
+                Diag.Log("Paste: EPLAN header row removed, rows=" + rows.Count);
+            }
             if (rows.Count == 0) return;
 
             int cols = TsvParser.MaxColumns(rows);

@@ -9,9 +9,16 @@
 Расширение добавляет в главное окно **PUTY Tube Marking Soft V2.0.3** вставку из буфера обмена по **Ctrl+V**:
 строки буфера становятся **абзацами** (каждая маркировка — на своей строке), текст идёт в **«Линию 1»**;
 колонки через TAB — в «Линии 1..4». Результат — как у «Импорт → Excel», но без Excel и без файла.
+Паразитная первая ячейка **«Обозначение соединения»**, которую EPLAN дописывает к скопированному столбцу,
+при вставке автоматически отбрасывается.
 
 **Оригинальные файлы PUTY не изменяются.** В папку программы добавляются только два новых файла:
 `PutyPaste.dll` и `TubeMarking.exe.config` (удаление — `uninstall.cmd`).
+
+### Что нового в 1.0.1
+
+* EPLAN копирует столбец вместе с заголовком «Обозначение соединения» — эта паразитная первая ячейка
+  теперь **автоматически удаляется** при вставке (проверено на реальном буфере: 24 строки → 23 маркировки).
 
 > 📖 **Установка на второй компьютер (другой ПК) — [`INSTALL.md`](INSTALL.md)**
 
@@ -42,6 +49,10 @@ build.cmd                   пересобрать bin\PutyPaste.dll (нужен
 3. При **Ctrl+V** (если фокус не в `TextBox` — не редактируется ячейка/поле):
    * `Clipboard.GetText()` → `TsvParser` (TSV как в Excel: `\t`, кавычки, `""`, переводы строк в кавычках,
      хвостовые пустые строки отбрасываются);
+   * `TsvParser.RemoveEplanHeader` — паразитная первая ячейка EPLAN («Обозначение соединения»,
+     а также «Connection designation» / «Verbindungskennzeichen»; регистр, лишние пробелы и табы не важны)
+     отбрасывается до импорта. Удаляется только первая непустая строка и только если **все** её непустые
+     ячейки — такие заголовки, поэтому обычные маркировки не пострадают;
    * `DataTable` **точно как у диалога «Импорт Excel»**: колонки `IsSelected` (bool = true), `ID` (int), далее `A`, `B`, `C`, `D`;
    * вызывается **тот же код**, что в `MainWindow.ImportExcelMenuItem_Click`:
      `n = min(колонок, EditingDocument.MaxRowCount)`, при необходимости `MainWindow.AddColumn`,
@@ -61,6 +72,9 @@ build.cmd                   пересобрать bin\PutyPaste.dll (нужен
 3. **Ctrl+V** — маркировки в таблице: каждый абзац — своя строка, текст в колонке «Линия 1».
 
 Нюансы:
+* EPLAN копирует столбец вместе с заголовком «Обозначение соединения» — эта первая ячейка при вставке
+  удаляется автоматически (в таблице сразу идут маркировки: 95, 88, 77 …). Если такая строка стоит
+  не первой или содержит не только заголовок — она остаётся как есть;
 * фокус в редактируемой ячейке (F2 / двойной клик) → Ctrl+V вставляет текст в ячейку, как обычно;
 * повторный Ctrl+V при несохранённых изменениях → штатный вопрос программы «File revised, save?» (как при импорте);
 * в модальных диалогах Ctrl+V не перехватывается — только в главном окне;
@@ -81,6 +95,7 @@ build.cmd                   пересобрать bin\PutyPaste.dll (нужен
 | Тест | Результат |
 |---|---|
 | Столбец из 3 марок (кириллица) | 3 абзаца, текст в «Линии 1», авто-шрифт 5 (Tube4, 1 линия), `CurrentMaxRowCount=1` |
+| Столбец из EPLAN: `Обозначение соединения` + 23 маркировки | заголовок отброшен, 23 абзаца, первая марка `95` |
 | TSV 3×2 | 3 абзаца × 2 линии, `CurrentMaxRowCount=2`, шрифт 2 |
 | Ячейка `"multi\nline"`, `"say ""hi"""` | `multiline`, `say "hi"` (перевод строки удалён, `""` → `"`) |
 | UI Automation | в таблице реально 3 строки, видны «Line 1», «Line 2» |
@@ -97,11 +112,11 @@ README.md                 это описание
 INSTALL.md                гид по установке (в т.ч. на второй компьютер)
 LICENSE                   лицензия MIT
 TubeMarking.exe.config    шаблон конфига .NET (копируется в папку TubeMarking)
-bin\PutyPaste.dll         готовое расширение (проверенная сборка)
+bin\PutyPaste.dll         готовое расширение (проверенная сборка, версия 1.0.1)
 sources\
   DomainManager.cs        AppDomainManager + обработчик Ctrl+V
   PasteService.cs         буфер → DataTable → AppViewModel.ImportDataTable
-  TsvParser.cs            разбор TSV из буфера
+  TsvParser.cs            разбор TSV из буфера + удаление заголовка EPLAN
   Diag.cs                 диагностика (PUTYPASTE_DUMP=1)
   AssemblyInfo.cs
 build.cmd                 сборка DLL через csc.exe (.NET Framework 4.x)
@@ -128,7 +143,8 @@ find-tubemarking.ps1      поиск папки TubeMarking (реестр / ря
 **PutyPaste** adds real **Ctrl+V (clipboard paste)** to the main window of **PUTY Tube Marking Soft V2.0.3**
 (PT-1010). A copied column of markings (e.g. from EPLAN) becomes paragraphs — one marking per row, text in
 "Line 1" (tab-separated columns go to Lines 1..4). It behaves exactly like the built-in "Import → Excel",
-but without Excel files.
+but without Excel files. The parasitic leading EPLAN header cell ("Обозначение соединения" /
+"Connection designation") is dropped automatically when pasting.
 
 Install (Windows, .NET Framework 4.x; tested on V2.0.3 only): run `install.cmd` (it locates the TubeMarking
 folder automatically, or use `install.cmd "C:\path\to\TubeMarking"`), then `check.cmd`, restart TubeMarking.
