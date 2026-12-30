@@ -103,6 +103,7 @@ namespace PutyPaste
                 w.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(OnPreviewKeyDown), true);
                 _attached = 1;
                 Diag.Log("Watcher: PreviewKeyDown attached to " + w.GetType().FullName);
+                CutDepthDefaults.Attach();
             }
             catch { }
         }

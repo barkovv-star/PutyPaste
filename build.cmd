@@ -24,7 +24,7 @@ echo Референсные сборки: %APPDIR%
 if not exist "%HERE%bin" mkdir "%HERE%bin"
 
 "%CSC%" /nologo /target:library /platform:anycpu /out:"%HERE%bin\PutyPaste.dll" ^
-  /r:System.dll /r:System.Core.dll /r:System.Data.dll ^
+  /r:System.dll /r:System.Core.dll /r:System.Data.dll /r:System.Configuration.dll ^
   /r:"%WPF%\PresentationCore.dll" /r:"%WPF%\PresentationFramework.dll" ^
   /r:"%WPF%\WindowsBase.dll" /r:"%FWDIR%\System.Xaml.dll" ^
   /r:"%APPDIR%\TubeMarking.Models.dll" /r:"%APPDIR%\TubeMarking.ViewModels.dll" ^
@@ -32,7 +32,7 @@ if not exist "%HERE%bin" mkdir "%HERE%bin"
   /r:"%APPDIR%\Puty.Symbols.dll" /r:"%APPDIR%\Puty.Update.dll" /r:"%APPDIR%\Print.dll" ^
   /r:"%APPDIR%\Puty.BarCodes.dll" /r:"%APPDIR%\USB.dll" /r:"%APPDIR%\Newtonsoft.Json.dll" ^
   /r:"%APPDIR%\System.Windows.Interactivity.dll" ^
-  "%HERE%sources\DomainManager.cs" "%HERE%sources\TsvParser.cs" "%HERE%sources\PasteService.cs" "%HERE%sources\Diag.cs" "%HERE%sources\AssemblyInfo.cs"
+  "%HERE%sources\DomainManager.cs" "%HERE%sources\CutDepthDefaults.cs" "%HERE%sources\TsvParser.cs" "%HERE%sources\PasteService.cs" "%HERE%sources\Diag.cs" "%HERE%sources\AssemblyInfo.cs"
 
 if errorlevel 1 goto :e_fail
 echo BUILD OK: %HERE%bin\PutyPaste.dll
