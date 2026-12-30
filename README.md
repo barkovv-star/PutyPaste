@@ -19,6 +19,8 @@
 
 * EPLAN копирует столбец вместе с заголовком «Обозначение соединения» — эта паразитная первая ячейка
   теперь **автоматически удаляется** при вставке (проверено на реальном буфере: 24 строки → 23 маркировки).
+* добавлен `temp-junction.cmd` — если «Документы» синхронизируются (Яндекс.Диск, OneDrive), он выносит
+  папку `Temp` из «Документов» в `%LOCALAPPDATA%` и убирает бесконечные окна синхронизации.
 
 > 📖 **Установка на второй компьютер (другой ПК) — [`INSTALL.md`](INSTALL.md)**
 
@@ -31,6 +33,7 @@ install.cmd                 установить (найдёт папку TubeMa
 check.cmd                   проверить установку
 uninstall.cmd               удалить расширение
 build.cmd                   пересобрать bin\PutyPaste.dll (нужен .NET Framework 4.x)
+temp-junction.cmd           вынести Temp из «Документов» (если Документы синхронизируются)
 ```
 
 Если TubeMarking установлен нестандартно: `install.cmd "C:\путь\к\TubeMarking"`.
@@ -90,12 +93,38 @@ build.cmd                   пересобрать bin\PutyPaste.dll (нужен
 
 ---
 
+## Если «Документы» синхронизируются (Яндекс.Диск, OneDrive, …)
+
+TubeMarking держит временные картинки маркировок в `Документы\Puty\TubeMarking\Temp\Images`
+(`20261229_Row1_<guid>.png`) и постоянно их создаёт и удаляет — при каждом пересчёте и при старте.
+Путь зашит в программе (`Utils.dll`, `GetDocTempDir`), настройки «куда писать Temp» в TubeMarking нет.
+
+Если папка «Документы» синхронизируется (например, Яндекс.Диск подключает её как свою папку
+«Документы»), клиент синхронизации видит бесконечную череду «создан / удалён»: грузит каждый PNG
+в облако и показывает предупреждение «файлы удалены локально — удалять их с Диска или нет».
+Скрытые/системные атрибуты на папку не помогают (проверено: Яндекс.Диск синхронизирует и их).
+
+Решение — вынести `Temp` из «Документов» через NTFS-junction (проверено на Яндекс.Диске 3.2.53):
+
+```
+temp-junction.cmd            Temp -> %LOCALAPPDATA%\Puty\TubeMarking\DocTemp
+temp-junction.cmd undo       откат (Temp снова обычная папка)
+temp-junction.cmd -Force     при необходимости принудительно закрыть TubeMarking
+```
+
+TubeMarking перед этим закрыть. Программа продолжает писать «в свой путь», а физически файлы лежат
+в AppData — синхронизация их не видит, окна прекращаются. Ссылку TubeMarking при старте не ломает
+(чистит только содержимое Temp). Откат — `temp-junction.cmd undo`.
+
+---
+
 ## Проверено на TubeMarking Soft V2.0.3
 
 | Тест | Результат |
 |---|---|
 | Столбец из 3 марок (кириллица) | 3 абзаца, текст в «Линии 1», авто-шрифт 5 (Tube4, 1 линия), `CurrentMaxRowCount=1` |
 | Столбец из EPLAN: `Обозначение соединения` + 23 маркировки | заголовок отброшен, 23 абзаца, первая марка `95` |
+| «Документы» синхронизируются (Яндекс.Диск 3.2.53) | `temp-junction.cmd`: PNG уходят в `%LOCALAPPDATA%\Puty\TubeMarking\DocTemp`, alert'ы `deleted_locally` и `op_upload` по `Puty/TubeMarking` исчезли |
 | TSV 3×2 | 3 абзаца × 2 линии, `CurrentMaxRowCount=2`, шрифт 2 |
 | Ячейка `"multi\nline"`, `"say ""hi"""` | `multiline`, `say "hi"` (перевод строки удалён, `""` → `"`) |
 | UI Automation | в таблице реально 3 строки, видны «Line 1», «Line 2» |
@@ -122,6 +151,8 @@ sources\
 build.cmd                 сборка DLL через csc.exe (.NET Framework 4.x)
 install.cmd / uninstall.cmd / check.cmd
 find-tubemarking.ps1      поиск папки TubeMarking (реестр / рядом)
+temp-junction.cmd         вынос папки Temp из «Документов» (если Документы синхронизируются)
+temp-junction.ps1         сам скрипт junction/откат (запускается через temp-junction.cmd)
 .gitignore
 ```
 
@@ -150,5 +181,11 @@ Install (Windows, .NET Framework 4.x; tested on V2.0.3 only): run `install.cmd` 
 folder automatically, or use `install.cmd "C:\path\to\TubeMarking"`), then `check.cmd`, restart TubeMarking.
 Only two new files are added to the TubeMarking folder (`PutyPaste.dll`, `TubeMarking.exe.config`);
 original PUTY files are not modified. Remove with `uninstall.cmd`.
+
+**If your Documents folder is synced** (Yandex.Disk, OneDrive, …): TubeMarking constantly creates and
+deletes preview PNGs in `Documents\Puty\TubeMarking\Temp\Images`, and the sync client keeps asking
+"files were deleted locally — delete them from the cloud?". Run `temp-junction.cmd` (close TubeMarking
+first): it replaces that `Temp` folder with an NTFS junction to `%LOCALAPPDATA%\Puty\TubeMarking\DocTemp`,
+so the temp files never reach the synced folder. Undo: `temp-junction.cmd undo`.
 
 Unofficial extension, not affiliated with PUTY. MIT license, provided "as is", no warranty.
